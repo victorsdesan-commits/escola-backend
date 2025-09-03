@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: escola-backend
+    env: node
+    plan: free
+    buildCommand: npm install && npx prisma generate && npx prisma migrate deploy
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: PORT
+        value: 10000
+      - key: UPLOAD_DIR
+        value: ./uploads
+      - key: MAX_FILE_SIZE
+        value: 5242880
+      - key: CORS_ORIGIN
+        value: https://escola-gestao.netlify.app
+      - key: RATE_LIMIT_WINDOW_MS
+        value: 900000
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: 100
+      - key: ADMIN_EMAIL
+        value: admin@escola.com
+      - key: ADMIN_PASSWORD
+        value: admin123
+
+databases:
+  - name: escola-db
+    plan: free
+    databaseName: escola
+    user: escola_user
