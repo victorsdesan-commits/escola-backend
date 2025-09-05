@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Declaração de Escolaridade</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 2cm;
+        }
+        
+        body {
+            font-family: 'Times New Roman', serif;
+            font-size: 12pt;
+            line-height: 1.6;
+            color: #000;
+            margin: 0;
+            padding: 0;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            border-bottom: 2px solid #000;
+            padding-bottom: 20px;
+        }
+        
+        .school-name {
+            font-size: 18pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+        
+        .school-info {
+            font-size: 11pt;
+            margin-bottom: 5px;
+        }
+        
+        .title {
+            text-align: center;
+            font-size: 16pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin: 40px 0;
+            text-decoration: underline;
+        }
+        
+        .content {
+            text-align: justify;
+            margin: 30px 0;
+            text-indent: 2cm;
+        }
+        
+        .student-info {
+            font-weight: bold;
+        }
+        
+        .footer {
+            margin-top: 60px;
+            text-align: center;
+        }
+        
+        .signature {
+            margin-top: 80px;
+            text-align: center;
+        }
+        
+        .signature-line {
+            border-top: 1px solid #000;
+            width: 300px;
+            margin: 0 auto;
+            padding-top: 5px;
+        }
+        
+        .date {
+            text-align: right;
+            margin-top: 40px;
+            margin-bottom: 40px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="school-name">{{schoolName}}</div>
+        <div class="school-info">{{schoolAddress}}</div>
+        <div class="school-info">{{schoolCity}} - {{schoolState}} - CEP: {{schoolZipCode}}</div>
+        <div class="school-info">Telefone: {{schoolPhone}} | E-mail: {{schoolEmail}}</div>
+        {{#if schoolCnpj}}<div class="school-info">CNPJ: {{schoolCnpj}}</div>{{/if}}
+    </div>
+    
+    <div class="title">Declaração de Escolaridade</div>
+    
+    <div class="content">
+        Declaro para os devidos fins que <span class="student-info">{{studentName}}</span>, 
+        {{#if studentCpf}}portador(a) do CPF nº {{studentCpf}}, {{/if}}
+        {{#if studentRg}}RG nº {{studentRg}}, {{/if}}
+        nascido(a) em {{studentBirthDate}}, 
+        {{#if studentFatherName}}filho(a) de {{studentFatherName}}{{/if}}
+        {{#if studentMotherName}}{{#if studentFatherName}} e {{/if}}{{studentMotherName}}{{/if}}, 
+        está regularmente matriculado(a) nesta instituição de ensino no {{gradeLevel}} 
+        {{#if className}}da turma {{className}}{{/if}}, 
+        no turno {{shift}}, no ano letivo de {{schoolYear}}.
+    </div>
+    
+    <div class="content">
+        {{#if additionalInfo}}{{additionalInfo}}{{/if}}
+    </div>
+    
+    <div class="content">
+        Esta declaração é expedida a pedido do(a) interessado(a) para fins de {{purpose}}.
+    </div>
+    
+    <div class="date">
+        {{city}}, {{issueDate}}.
+    </div>
+    
+    <div class="signature">
+        <div class="signature-line">
+            {{directorName}}<br>
+            {{directorTitle}}<br>
+            {{schoolName}}
+        </div>
+    </div>
+    
+    <div class="footer">
+        <small>Este documento foi gerado eletronicamente em {{generationDate}}.</small>
+    </div>
+</body>
+</html>

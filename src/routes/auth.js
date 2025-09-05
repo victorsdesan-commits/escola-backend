@@ -198,6 +198,42 @@ router.get('/me', authenticateToken, async (req, res) => {
 });
 
 /**
+ * GET /api/auth/me
+ * Obter dados do usuário logado
+ */
+router.get('/me', authenticateToken, async (req, res) => {
+  try {
+    // Buscar usuário sem senha
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        createdAt: true,
+        updatedAt: true
+      }
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'Usuário não encontrado.'
+      });
+    }
+
+    res.json({
+      user
+    });
+  } catch (error) {
+    console.error('Erro ao buscar usuário:', error);
+    res.status(500).json({
+      error: 'Erro interno do servidor.'
+    });
+  }
+});
+
+/**
  * PUT /api/auth/change-password
  * Alterar senha do usuário logado
  */

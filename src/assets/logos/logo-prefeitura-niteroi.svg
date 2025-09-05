@@ -1,0 +1,120 @@
+<svg width="300" height="120" viewBox="0 0 300 120" xmlns="http://www.w3.org/2000/svg">
+  <!-- Logo oficial da Prefeitura de Niterói -->
+  <g transform="translate(5, 5)">
+    <!-- Brasão oficial -->
+    <g>
+      <!-- Coroa mural superior -->
+      <g fill="#FFD700" stroke="#B8860B" stroke-width="0.8">
+        <!-- Torre central principal -->
+        <rect x="32" y="2" width="10" height="15" rx="1"/>
+        <polygon points="32,2 37,0 42,2 42,8 32,8"/>
+        <rect x="35" y="0" width="4" height="3" fill="#DC2626"/>
+        
+        <!-- Torres laterais -->
+        <rect x="22" y="4" width="8" height="13" rx="1"/>
+        <polygon points="22,4 26,2 30,4 30,9 22,9"/>
+        <rect x="44" y="4" width="8" height="13" rx="1"/>
+        <polygon points="44,4 48,2 52,4 52,9 44,9"/>
+        
+        <!-- Torres externas menores -->
+        <rect x="14" y="6" width="6" height="11" rx="1"/>
+        <polygon points="14,6 17,4 20,6 20,10 14,10"/>
+        <rect x="54" y="6" width="6" height="11" rx="1"/>
+        <polygon points="54,6 57,4 60,6 60,10 54,10"/>
+      </g>
+      
+      <!-- Escudo principal -->
+      <path d="M18 17 Q18 15 22 15 L52 15 Q56 15 56 17 L56 55 Q56 65 37 70 Q18 65 18 55 Z" 
+            fill="#FFFFFF" stroke="#333" stroke-width="2"/>
+      
+      <!-- Divisões do escudo -->
+      <line x1="18" y1="32" x2="56" y2="32" stroke="#333" stroke-width="1.2"/>
+      <line x1="37" y1="17" x2="37" y2="50" stroke="#333" stroke-width="1.2"/>
+      <line x1="18" y1="50" x2="56" y2="50" stroke="#333" stroke-width="1.2"/>
+      
+      <!-- Campo superior esquerdo: Elementos indígenas -->
+      <g transform="translate(20, 19)">
+        <rect x="0" y="0" width="15" height="11" fill="#DC143C"/>
+        <!-- Cocar indígena estilizado -->
+        <circle cx="7.5" cy="6" r="3" fill="#8B4513" stroke="#654321" stroke-width="0.5"/>
+        <path d="M4.5 3 L5.5 1 L6.5 2 L7.5 0.5 L8.5 2 L9.5 1 L10.5 3" 
+              stroke="#228B22" stroke-width="1.5" fill="none"/>
+        <!-- Flechas cruzadas -->
+        <line x1="2" y1="8.5" x2="13" y2="8.5" stroke="#8B4513" stroke-width="2"/>
+        <line x1="7.5" y1="3" x2="7.5" y2="11" stroke="#8B4513" stroke-width="2"/>
+        <polygon points="1,7.5 2,8.5 1,9.5" fill="#654321"/>
+        <polygon points="13,7.5 14,8.5 13,9.5" fill="#654321"/>
+      </g>
+      
+      <!-- Campo superior direito: IHS dos Jesuítas -->
+      <g transform="translate(39, 19)">
+        <rect x="0" y="0" width="15" height="11" fill="#FFFFFF"/>
+        <text x="7.5" y="7.5" text-anchor="middle" font-family="serif" font-size="7" font-weight="bold" fill="#000080">IHS</text>
+        <!-- Cruz acima do H -->
+        <line x1="7.5" y1="2" x2="7.5" y2="4" stroke="#000080" stroke-width="1"/>
+        <line x1="6.5" y1="3" x2="8.5" y2="3" stroke="#000080" stroke-width="1"/>
+        <!-- Três cravos abaixo -->
+        <circle cx="5" cy="9" r="0.5" fill="#000080"/>
+        <circle cx="7.5" cy="9" r="0.5" fill="#000080"/>
+        <circle cx="10" cy="9" r="0.5" fill="#000080"/>
+      </g>
+      
+      <!-- Campo inferior esquerdo: Coroa Imperial -->
+      <g transform="translate(20, 34)">
+        <rect x="0" y="0" width="15" height="14" fill="#228B22"/>
+        <!-- Base da coroa -->
+        <ellipse cx="7.5" cy="10" rx="6" ry="2.5" fill="#FFD700"/>
+        <!-- Corpo da coroa -->
+        <rect x="3" y="7" width="9" height="4" fill="#FFD700" rx="0.5"/>
+        <!-- Pontas da coroa -->
+        <polygon points="3,7 5,4 7,7" fill="#FFD700"/>
+        <polygon points="6,7 7.5,3 9,7" fill="#FFD700"/>
+        <polygon points="8,7 10,4 12,7" fill="#FFD700"/>
+        <!-- Joias -->
+        <circle cx="5" cy="8.5" r="0.8" fill="#DC143C"/>
+        <circle cx="7.5" cy="8.5" r="0.8" fill="#0000FF"/>
+        <circle cx="10" cy="8.5" r="0.8" fill="#DC143C"/>
+      </g>
+      
+      <!-- Campo inferior direito: Elementos marítimos -->
+      <g transform="translate(39, 34)">
+        <rect x="0" y="0" width="15" height="14" fill="#4169E1"/>
+        <!-- Âncora naval -->
+        <line x1="7.5" y1="3" x2="7.5" y2="11" stroke="#FFFFFF" stroke-width="2.5"/>
+        <circle cx="7.5" cy="5.5" r="2.5" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+        <!-- Braços da âncora -->
+        <line x1="4" y1="11" x2="11" y2="11" stroke="#FFFFFF" stroke-width="2.5"/>
+        <polygon points="3,10 4,11 3,12" fill="#FFFFFF"/>
+        <polygon points="12,10 11,11 12,12" fill="#FFFFFF"/>
+        <!-- Corda -->
+        <path d="M7.5 3 Q6 2 7.5 1 Q9 2 7.5 3" fill="#FFFFFF"/>
+      </g>
+      
+      <!-- Campo inferior central: Elementos da cidade -->
+      <g transform="translate(25, 52)">
+        <rect x="0" y="0" width="24" height="12" fill="#87CEEB"/>
+        <!-- Baía de Guanabara -->
+        <ellipse cx="12" cy="8" rx="10" ry="4" fill="#4169E1"/>
+        <!-- Montanhas -->
+        <polygon points="2,10 6,5 10,7 14,4 18,6 22,10" fill="#228B22"/>
+        <!-- Pão de Açúcar estilizado -->
+        <ellipse cx="8" cy="6" rx="2" ry="4" fill="#8B7355"/>
+        <ellipse cx="16" cy="5" rx="1.5" ry="3" fill="#8B7355"/>
+      </g>
+      
+      <!-- Faixa com datas históricas -->
+      <rect x="18" y="67" width="38" height="8" fill="#DC143C"/>
+      <text x="37" y="72" text-anchor="middle" font-family="serif" font-size="4.5" font-weight="bold" fill="#FFFFFF">1573 • 1819 • 1835</text>
+    </g>
+  </g>
+  
+  <!-- Texto PREFEITURA DE NITERÓI -->
+  <text x="85" y="30" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="#1E3A8A">PREFEITURA</text>
+  <text x="85" y="48" font-family="Arial, sans-serif" font-size="15" font-weight="bold" fill="#1E3A8A">DE NITERÓI</text>
+  
+  <!-- Texto Educação -->
+  <text x="85" y="68" font-family="Arial, sans-serif" font-size="11" fill="#666">Educação</text>
+  
+  <!-- Linha separadora -->
+  <line x1="80" y1="15" x2="80" y2="80" stroke="#CCC" stroke-width="1"/>
+</svg>

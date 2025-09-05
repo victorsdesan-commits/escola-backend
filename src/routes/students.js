@@ -2,11 +2,13 @@ const express = require('express');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const fsPromises = require('fs').promises;
 const XLSX = require('xlsx');
 const { body, query, validationResult } = require('express-validator');
 const { PrismaClient } = require('@prisma/client');
 const { authenticateToken, requireAdmin } = require('../middleware/auth');
 const { exportStudentsToExcel, importStudentsFromExcel, generateImportTemplate } = require('../utils/excelUtils');
+const { generateSchoolDeclaration } = require('../utils/pdfUtils');
 
 const router = express.Router();
 const prisma = new PrismaClient();
@@ -46,6 +48,23 @@ const upload = multer({
       } else {
         cb(new Error('Apenas arquivos .xlsx são permitidos.'));
       }
+    } else if (file.fieldname === 'file') {
+      // Para importação: múltiplos formatos
+      const allowedMimeTypes = [
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+        'application/vnd.ms-excel', // .xls
+        'text/csv', // .csv
+        'application/csv' // .csv (alternativo)
+      ];
+      
+      const allowedExtensions = ['.xlsx', '.xls', '.csv'];
+      const fileExtension = path.extname(file.originalname).toLowerCase();
+      
+      if (allowedMimeTypes.includes(file.mimetype) || allowedExtensions.includes(fileExtension)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Arquivo deve ser uma planilha (.xlsx, .xls ou .csv).'));
+      }
     } else {
       cb(new Error('Campo de arquivo não reconhecido.'));
     }
@@ -62,7 +81,13 @@ router.get('/', [
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limite deve ser entre 1 e 100.'),
   query('search').optional().isLength({ min: 1 }).withMessage('Busca deve ter pelo menos 1 caractere.'),
   query('classId').optional().isUUID().withMessage('ID da turma inválido.'),
-  query('status').optional().isIn(['ACTIVE', 'INACTIVE', 'GRADUATED', 'TRANSFERRED']).withMessage('Status inválido.')
+  query('status').optional().isIn(['ACTIVE', 'INACTIVE', 'GRADUATED', 'TRANSFERRED']).withMessage('Status inválido.'),
+  query('shift').optional().isIn(['manhã', 'tarde', 'noite']).withMessage('Turno inválido.'),
+  query('teacherId').optional().isUUID().withMessage('ID do professor inválido.'),
+  query('motherName').optional().isLength({ min: 1 }).withMessage('Nome da mãe deve ter pelo menos 1 caractere.'),
+  query('fatherName').optional().isLength({ min: 1 }).withMessage('Nome do pai deve ter pelo menos 1 caractere.'),
+  query('birthDateFrom').optional().isISO8601().withMessage('Data de nascimento inicial inválida.'),
+  query('birthDateTo').optional().isISO8601().withMessage('Data de nascimento final inválida.')
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -78,7 +103,13 @@ router.get('/', [
       limit = 10,
       search,
       classId,
-      status
+      status,
+      shift,
+      teacherId,
+      motherName,
+      fatherName,
+      birthDateFrom,
+      birthDateTo
     } = req.query;
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -99,11 +130,39 @@ router.get('/', [
       where.status = status;
     }
     
-    if (classId) {
+    // Filtro por nome da mãe
+    if (motherName) {
+      where.motherName = { contains: motherName, mode: 'insensitive' };
+    }
+
+    // Filtro por nome do pai
+    if (fatherName) {
+      where.fatherName = { contains: fatherName, mode: 'insensitive' };
+    }
+
+    // Filtro por data de nascimento
+    if (birthDateFrom || birthDateTo) {
+      where.birthDate = {};
+      if (birthDateFrom) {
+        where.birthDate.gte = new Date(birthDateFrom);
+      }
+      if (birthDateTo) {
+        where.birthDate.lte = new Date(birthDateTo);
+      }
+    }
+    
+    // Filtros relacionados a matrícula/turma
+    if (classId || shift || teacherId) {
       where.enrollments = {
         some: {
-          classId,
-          status: 'ACTIVE'
+          status: 'ACTIVE',
+          ...(classId && { classId }),
+          ...(shift || teacherId) && {
+            class: {
+              ...(shift && { shift }),
+              ...(teacherId && { teacherId })
+            }
+          }
         }
       };
     }
@@ -534,21 +593,26 @@ router.post('/import', [
 
     // Verificar tipo do arquivo
     const allowedMimeTypes = [
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/vnd.ms-excel'
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+      'application/vnd.ms-excel', // .xls
+      'text/csv', // .csv
+      'application/csv' // .csv (alternativo)
     ];
     
-    if (!allowedMimeTypes.includes(req.file.mimetype)) {
+    const allowedExtensions = ['.xlsx', '.xls', '.csv'];
+    const fileExtension = path.extname(req.file.originalname).toLowerCase();
+    
+    if (!allowedMimeTypes.includes(req.file.mimetype) && !allowedExtensions.includes(fileExtension)) {
       // Remover arquivo inválido
-       await fs.unlink(req.file.path).catch(() => {});
+      await fsPromises.unlink(req.file.path).catch(() => {});
        return res.status(400).json({
-         error: 'Arquivo deve ser um Excel (.xlsx ou .xls).'
+         error: 'Arquivo deve ser uma planilha (.xlsx, .xls ou .csv).'
        });
     }
 
     try {
       // Ler arquivo
-       const fileBuffer = await fs.readFile(req.file.path);
+      const fileBuffer = await fsPromises.readFile(req.file.path);
       
       // Opções de importação
       const options = {
@@ -557,10 +621,10 @@ router.post('/import', [
       };
 
       // Importar alunos
-      const result = await importStudentsFromExcel(fileBuffer, options);
+      const result = await importStudentsFromExcel(fileBuffer, req.file.originalname, options);
       
       // Remover arquivo temporário
-       await fs.unlink(req.file.path).catch(() => {});
+      await fsPromises.unlink(req.file.path).catch(() => {});
       
       res.json({
         message: 'Importação concluída.',
@@ -568,13 +632,15 @@ router.post('/import', [
       });
     } catch (importError) {
       // Remover arquivo temporário em caso de erro
-       await fs.unlink(req.file.path).catch(() => {});
+      await fsPromises.unlink(req.file.path).catch(() => {});
       throw importError;
     }
   } catch (error) {
     console.error('Erro ao importar alunos:', error);
+    console.error('Stack trace:', error.stack);
     res.status(500).json({
-      error: error.message || 'Erro interno do servidor.'
+      error: error.message || 'Erro interno do servidor.',
+      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
     });
   }
 });
@@ -599,6 +665,251 @@ router.get('/import/template', [authenticateToken, requireAdmin], async (req, re
     console.error('Erro ao gerar template:', error);
     res.status(500).json({
       error: 'Erro interno do servidor.'
+    });
+  }
+});
+
+/**
+ * GET /api/students/:id/declaration
+ * Gerar declaração de escolaridade para um aluno
+ */
+router.get('/:id/declaration', [authenticateToken], async (req, res) => {
+  try {
+    const studentId = req.params.id;
+    
+    if (!studentId || typeof studentId !== 'string') {
+      return res.status(400).json({
+        error: 'ID do aluno inválido.'
+      });
+    }
+    
+    // Buscar dados do aluno com matrícula ativa
+    const student = await prisma.student.findUnique({
+      where: { id: studentId },
+      include: {
+        enrollments: {
+          where: { status: 'ACTIVE' },
+          include: {
+            class: true
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 1
+        }
+      }
+    });
+    
+    if (!student) {
+      return res.status(404).json({
+        error: 'Aluno não encontrado.'
+      });
+    }
+    
+    if (student.enrollments.length === 0) {
+      return res.status(400).json({
+        error: 'Aluno não possui matrícula ativa.'
+      });
+    }
+    
+    const enrollment = student.enrollments[0];
+    
+    // Dados da escola (configuráveis)
+    const schoolData = {
+      name: process.env.SCHOOL_NAME || 'ESCOLA MUNICIPAL',
+      address: process.env.SCHOOL_ADDRESS || 'Endereço da Escola',
+      city: process.env.SCHOOL_CITY || 'Cidade',
+      state: process.env.SCHOOL_STATE || 'Estado',
+      zipCode: process.env.SCHOOL_ZIP_CODE || '00000-000',
+      phone: process.env.SCHOOL_PHONE || '(00) 0000-0000',
+      email: process.env.SCHOOL_EMAIL || 'escola@email.com',
+      cnpj: process.env.SCHOOL_CNPJ || '',
+      directorName: process.env.SCHOOL_DIRECTOR_NAME || 'Nome do Diretor',
+      directorTitle: process.env.SCHOOL_DIRECTOR_TITLE || 'Diretor(a)'
+    };
+    
+    // Dados do aluno
+    const studentData = {
+      name: student.name,
+      cpf: student.cpf,
+      rg: student.rg,
+      birthDate: student.birthDate,
+      fatherName: student.fatherName,
+      motherName: student.motherName
+    };
+    
+    // Dados adicionais
+    const additionalData = {
+      gradeLevel: enrollment.class.name,
+      className: enrollment.class.name,
+      shift: enrollment.class.shift || 'Manhã',
+      schoolYear: enrollment.class.year,
+      purpose: req.query.purpose || 'comprovação de escolaridade',
+      additionalInfo: req.query.additionalInfo || ''
+    };
+    
+    // Gerar PDF
+    const pdfBuffer = await generateSchoolDeclaration(studentData, schoolData, additionalData);
+    
+    // Configurar headers para download
+    const fileName = `declaracao_escolaridade_${student.name.replace(/\s+/g, '_')}_${Date.now()}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    
+    // Enviar PDF
+    res.send(pdfBuffer);
+    
+  } catch (error) {
+    console.error('Erro ao gerar declaração:', error);
+    res.status(500).json({
+      error: 'Erro interno do servidor ao gerar declaração.'
+    });
+  }
+});
+
+/**
+ * POST /api/students/declaration/batch
+ * Gerar declarações em lote para múltiplos alunos
+ */
+router.post('/declaration/batch', [
+  authenticateToken,
+  requireAdmin,
+  body('studentIds').isArray().withMessage('Lista de IDs de alunos é obrigatória'),
+  body('studentIds.*').isInt().withMessage('IDs devem ser números inteiros'),
+  body('purpose').optional().isString().withMessage('Finalidade deve ser texto'),
+  body('additionalInfo').optional().isString().withMessage('Informações adicionais devem ser texto')
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({
+        error: 'Dados inválidos.',
+        details: errors.array()
+      });
+    }
+    
+    const { studentIds, purpose, additionalInfo } = req.body;
+    
+    if (studentIds.length === 0) {
+      return res.status(400).json({
+        error: 'Lista de alunos não pode estar vazia.'
+      });
+    }
+    
+    if (studentIds.length > 50) {
+      return res.status(400).json({
+        error: 'Máximo de 50 alunos por lote.'
+      });
+    }
+    
+    // Buscar alunos
+    const students = await prisma.student.findMany({
+      where: {
+        id: { in: studentIds }
+      },
+      include: {
+        enrollments: {
+          where: { status: 'ACTIVE' },
+          include: {
+            class: {
+              include: {
+                grade: true
+              }
+            }
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 1
+        }
+      }
+    });
+    
+    if (students.length === 0) {
+      return res.status(404).json({
+        error: 'Nenhum aluno encontrado.'
+      });
+    }
+    
+    // Filtrar alunos com matrícula ativa
+    const validStudents = students.filter(student => student.enrollments.length > 0);
+    
+    if (validStudents.length === 0) {
+      return res.status(400).json({
+        error: 'Nenhum aluno possui matrícula ativa.'
+      });
+    }
+    
+    const results = [];
+    
+    for (const student of validStudents) {
+      try {
+        const enrollment = student.enrollments[0];
+        
+        // Dados da escola
+        const schoolData = {
+          name: process.env.SCHOOL_NAME || 'ESCOLA MUNICIPAL',
+          address: process.env.SCHOOL_ADDRESS || 'Endereço da Escola',
+          city: process.env.SCHOOL_CITY || 'Cidade',
+          state: process.env.SCHOOL_STATE || 'Estado',
+          zipCode: process.env.SCHOOL_ZIP_CODE || '00000-000',
+          phone: process.env.SCHOOL_PHONE || '(00) 0000-0000',
+          email: process.env.SCHOOL_EMAIL || 'escola@email.com',
+          cnpj: process.env.SCHOOL_CNPJ || '',
+          directorName: process.env.SCHOOL_DIRECTOR_NAME || 'Nome do Diretor',
+          directorTitle: process.env.SCHOOL_DIRECTOR_TITLE || 'Diretor(a)'
+        };
+        
+        // Dados do aluno
+        const studentData = {
+          name: student.name,
+          cpf: student.cpf,
+          rg: student.rg,
+          birthDate: student.birthDate,
+          fatherName: student.fatherName,
+          motherName: student.motherName
+        };
+        
+        // Dados adicionais
+        const additionalData = {
+          gradeLevel: enrollment.class.grade.name,
+          className: enrollment.class.name,
+          shift: enrollment.class.shift,
+          schoolYear: enrollment.year,
+          purpose: purpose || 'comprovação de escolaridade',
+          additionalInfo: additionalInfo || ''
+        };
+        
+        // Gerar PDF
+        const pdfBuffer = await generateSchoolDeclaration(studentData, schoolData, additionalData);
+        
+        results.push({
+          studentId: student.id,
+          studentName: student.name,
+          success: true,
+          pdf: pdfBuffer.toString('base64')
+        });
+        
+      } catch (error) {
+        console.error(`Erro ao gerar declaração para aluno ${student.id}:`, error);
+        results.push({
+          studentId: student.id,
+          studentName: student.name,
+          success: false,
+          error: error.message
+        });
+      }
+    }
+    
+    res.json({
+      message: 'Processamento concluído.',
+      total: validStudents.length,
+      successful: results.filter(r => r.success).length,
+      failed: results.filter(r => !r.success).length,
+      results
+    });
+    
+  } catch (error) {
+    console.error('Erro ao gerar declarações em lote:', error);
+    res.status(500).json({
+      error: 'Erro interno do servidor ao gerar declarações.'
     });
   }
 });

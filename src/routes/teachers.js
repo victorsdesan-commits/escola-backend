@@ -196,8 +196,12 @@ router.post('/', [
   body('name').isLength({ min: 2 }).withMessage('Nome deve ter pelo menos 2 caracteres.'),
   body('email').isEmail().normalizeEmail().withMessage('Email inválido.'),
   body('phone').optional().isLength({ min: 10 }).withMessage('Telefone inválido.'),
+  body('birthDate').optional().isISO8601().withMessage('Data de nascimento inválida.'),
+  body('address').optional().isLength({ min: 1 }).withMessage('Endereço inválido.'),
   body('subject').optional().isLength({ min: 1 }).withMessage('Matéria inválida.'),
-  body('status').optional().isIn(['ACTIVE', 'INACTIVE']).withMessage('Status inválido.')
+  body('specialization').optional().isLength({ min: 1 }).withMessage('Especialização inválida.'),
+  body('hireDate').optional().isISO8601().withMessage('Data de contratação inválida.'),
+  body('status').optional().isIn(['ACTIVE', 'INACTIVE', 'ON_LEAVE']).withMessage('Status inválido.')
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -212,7 +216,11 @@ router.post('/', [
       name,
       email,
       phone,
+      birthDate,
+      address,
       subject,
+      specialization,
+      hireDate,
       status = 'ACTIVE'
     } = req.body;
 
@@ -232,7 +240,11 @@ router.post('/', [
       name,
       email,
       phone: phone || null,
+      birthDate: birthDate ? new Date(birthDate) : null,
+      address: address || null,
       subject: subject || null,
+      specialization: specialization || null,
+      hireDate: hireDate ? new Date(hireDate) : null,
       status,
       photoUrl: req.file ? `/uploads/teachers/${req.file.filename}` : null
     };
@@ -268,8 +280,12 @@ router.put('/:id', [
   body('name').optional().isLength({ min: 2 }).withMessage('Nome deve ter pelo menos 2 caracteres.'),
   body('email').optional().isEmail().normalizeEmail().withMessage('Email inválido.'),
   body('phone').optional().isLength({ min: 10 }).withMessage('Telefone inválido.'),
+  body('birthDate').optional().isISO8601().withMessage('Data de nascimento inválida.'),
+  body('address').optional().isLength({ min: 1 }).withMessage('Endereço inválido.'),
   body('subject').optional().isLength({ min: 1 }).withMessage('Matéria inválida.'),
-  body('status').optional().isIn(['ACTIVE', 'INACTIVE']).withMessage('Status inválido.')
+  body('specialization').optional().isLength({ min: 1 }).withMessage('Especialização inválida.'),
+  body('hireDate').optional().isISO8601().withMessage('Data de contratação inválida.'),
+  body('status').optional().isIn(['ACTIVE', 'INACTIVE', 'ON_LEAVE']).withMessage('Status inválido.')
 ], async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -285,7 +301,11 @@ router.put('/:id', [
       name,
       email,
       phone,
+      birthDate,
+      address,
       subject,
+      specialization,
+      hireDate,
       status
     } = req.body;
 
@@ -318,7 +338,11 @@ router.put('/:id', [
     if (name !== undefined) updateData.name = name;
     if (email !== undefined) updateData.email = email;
     if (phone !== undefined) updateData.phone = phone || null;
+    if (birthDate !== undefined) updateData.birthDate = birthDate ? new Date(birthDate) : null;
+    if (address !== undefined) updateData.address = address || null;
     if (subject !== undefined) updateData.subject = subject || null;
+    if (specialization !== undefined) updateData.specialization = specialization || null;
+    if (hireDate !== undefined) updateData.hireDate = hireDate ? new Date(hireDate) : null;
     if (status !== undefined) updateData.status = status;
     if (req.file) updateData.photoUrl = `/uploads/teachers/${req.file.filename}`;
 

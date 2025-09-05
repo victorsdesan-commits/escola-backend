@@ -1,8 +1,10 @@
 const XLSX = require('xlsx');
+const csv = require('csv-parser');
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs').promises;
+const { Readable } = require('stream');
 
 const prisma = new PrismaClient();
 
@@ -70,24 +72,16 @@ async function exportStudentsToExcel(filters = {}) {
       const activeEnrollment = student.enrollments[0]; // Primeira matrícula ativa
       
       return {
-        'Matrícula': student.enrollment,
-        'Nome': student.name,
-        'Email': student.email,
-        'Telefone': student.phone || '',
-        'Data de Nascimento': student.birthDate ? student.birthDate.toLocaleDateString('pt-BR') : '',
-        'Endereço': student.address || '',
-        'Status': {
-          'ACTIVE': 'Ativo',
-          'INACTIVE': 'Inativo',
-          'GRADUATED': 'Formado',
-          'DROPPED': 'Desistente'
-        }[student.status],
-        'Turma Atual': activeEnrollment ? activeEnrollment.class.name : '',
-        'Ano/Semestre': activeEnrollment ? `${activeEnrollment.class.year}/${activeEnrollment.class.semester}` : '',
-        'Professor': activeEnrollment && activeEnrollment.class.teacher ? activeEnrollment.class.teacher.name : '',
-        'Disciplina': activeEnrollment && activeEnrollment.class.teacher ? activeEnrollment.class.teacher.subject : '',
-        'Data de Criação': student.createdAt.toLocaleDateString('pt-BR'),
-        'Última Atualização': student.updatedAt.toLocaleDateString('pt-BR')
+        'COD. GUIA': student.enrollment,
+        'NOME': student.name,
+        'NASCIMENTO': student.birthDate ? student.birthDate.toLocaleDateString('pt-BR') : '',
+        'CPF': student.cpf || '',
+        'PAI': student.fatherName || '',
+        'MÃE': student.motherName || '',
+        'TURMA': activeEnrollment ? activeEnrollment.class.name : '',
+        'TURNO': '', // Campo a ser implementado conforme necessário
+        'ANO': activeEnrollment ? activeEnrollment.class.year.toString() : '',
+        'RESPONSAVEL': student.responsibleName || ''
       };
     });
 
@@ -97,19 +91,16 @@ async function exportStudentsToExcel(filters = {}) {
     
     // Configurar largura das colunas
     const columnWidths = [
-      { wch: 15 }, // Matrícula
-      { wch: 30 }, // Nome
-      { wch: 30 }, // Email
-      { wch: 15 }, // Telefone
-      { wch: 15 }, // Data de Nascimento
-      { wch: 40 }, // Endereço
-      { wch: 12 }, // Status
-      { wch: 20 }, // Turma Atual
-      { wch: 15 }, // Ano/Semestre
-      { wch: 25 }, // Professor
-      { wch: 20 }, // Disciplina
-      { wch: 15 }, // Data de Criação
-      { wch: 15 }  // Última Atualização
+      { wch: 15 }, // COD. GUIA
+      { wch: 30 }, // NOME
+      { wch: 15 }, // NASCIMENTO
+      { wch: 15 }, // CPF
+      { wch: 25 }, // PAI
+      { wch: 25 }, // MÃE
+      { wch: 20 }, // TURMA
+      { wch: 12 }, // TURNO
+      { wch: 8 },  // ANO
+      { wch: 25 }  // RESPONSAVEL
     ];
     
     worksheet['!cols'] = columnWidths;
@@ -128,29 +119,140 @@ async function exportStudentsToExcel(filters = {}) {
 }
 
 /**
- * Importar alunos do Excel
+ * Detectar tipo de arquivo baseado na extensão ou conteúdo
+ * @param {Buffer} fileBuffer - Buffer do arquivo
+ * @param {string} filename - Nome do arquivo
+ * @returns {string} - Tipo do arquivo (xlsx, xls, csv)
+ */
+function detectFileType(fileBuffer, filename) {
+  if (filename) {
+    const ext = path.extname(filename).toLowerCase();
+    if (ext === '.xlsx') return 'xlsx';
+    if (ext === '.xls') return 'xls';
+    if (ext === '.csv') return 'csv';
+  }
+  
+  // Detectar por assinatura do arquivo
+  const signature = fileBuffer.slice(0, 4);
+  
+  // Excel 2007+ (XLSX) - ZIP signature
+  if (signature[0] === 0x50 && signature[1] === 0x4B) {
+    return 'xlsx';
+  }
+  
+  // Excel 97-2003 (XLS) - OLE signature
+  if (signature[0] === 0xD0 && signature[1] === 0xCF) {
+    return 'xls';
+  }
+  
+  // Default para CSV se não conseguir detectar
+  return 'csv';
+}
+
+/**
+  * Processar arquivo CSV
+  * @param {Buffer} fileBuffer - Buffer do arquivo CSV
+  * @returns {Promise<Array>} - Array com os dados
+  */
+ function processCSVFile(fileBuffer) {
+   return new Promise((resolve, reject) => {
+     try {
+       // Detectar encoding e converter para string
+        let csvContent = fileBuffer.toString('utf8');
+        
+        // Se não conseguir decodificar como UTF-8, tentar latin1
+        if (csvContent.includes('�')) {
+          csvContent = fileBuffer.toString('latin1');
+        }
+        
+        // Detectar separador (vírgula ou ponto e vírgula)
+        const firstLine = csvContent.split('\n')[0];
+        const separator = firstLine.includes(';') ? ';' : ',';
+        
+        // Processar manualmente o CSV
+        const lines = csvContent.split('\n').filter(line => line.trim());
+        
+        if (lines.length === 0) {
+          return resolve([]);
+        }
+        
+        // Extrair cabeçalhos
+        const headers = lines[0].split(separator).map(header => header.trim());
+        
+        const results = [];
+        
+        // Processar cada linha de dados (pular cabeçalho)
+        for (let i = 1; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line) continue;
+          
+          const values = line.split(separator).map(value => value.trim());
+          
+          const rowData = {};
+          headers.forEach((header, index) => {
+            rowData[header] = values[index] || '';
+          });
+          
+          results.push(rowData);
+        }
+       resolve(results);
+     } catch (error) {
+       console.error('Erro no processamento CSV:', error);
+       reject(error);
+     }
+   });
+ }
+
+/**
+ * Processar arquivo Excel (XLSX/XLS)
  * @param {Buffer} fileBuffer - Buffer do arquivo Excel
+ * @returns {Array} - Array com os dados
+ */
+function processExcelFile(fileBuffer) {
+  const workbook = XLSX.read(fileBuffer, { type: 'buffer' });
+  const sheetName = workbook.SheetNames[0];
+  const worksheet = workbook.Sheets[sheetName];
+  return XLSX.utils.sheet_to_json(worksheet);
+}
+
+/**
+ * Importar alunos de planilhas (Excel ou CSV)
+ * @param {Buffer} fileBuffer - Buffer do arquivo
+ * @param {string} filename - Nome do arquivo
  * @param {Object} options - Opções de importação
  * @returns {Object} - Resultado da importação
  */
-async function importStudentsFromExcel(fileBuffer, options = {}) {
+async function importStudentsFromExcel(fileBuffer, filename = '', options = {}) {
   try {
+    console.log('Iniciando importação de alunos...');
+    console.log('Nome do arquivo:', filename);
+    console.log('Tamanho do buffer:', fileBuffer.length);
+    console.log('Opções:', options);
+    
     const {
       updateExisting = false,
       defaultPassword = 'senha123',
       skipErrors = true
     } = options;
 
-    // Ler arquivo Excel
-    const workbook = XLSX.read(fileBuffer, { type: 'buffer' });
-    const sheetName = workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[sheetName];
+    // Detectar tipo de arquivo
+    const fileType = detectFileType(fileBuffer, filename);
+    console.log(`Importando arquivo: ${filename}, tipo: ${fileType}`);
     
-    // Converter para JSON
-    const rawData = XLSX.utils.sheet_to_json(worksheet);
+    // Processar arquivo baseado no tipo
+    let rawData;
+    if (fileType === 'csv') {
+      console.log('Processando arquivo CSV...');
+      rawData = await processCSVFile(fileBuffer);
+    } else {
+      console.log('Processando arquivo Excel...');
+      rawData = processExcelFile(fileBuffer);
+    }
     
-    if (rawData.length === 0) {
-      throw new Error('Arquivo Excel está vazio ou não possui dados válidos.');
+    console.log('Dados processados:', rawData ? rawData.length : 0, 'linhas');
+    
+    if (!rawData || rawData.length === 0) {
+      throw new Error(`Arquivo ${fileType.toUpperCase()} está vazio ou não possui dados válidos.`);
     }
 
     const results = {
@@ -168,8 +270,8 @@ async function importStudentsFromExcel(fileBuffer, options = {}) {
       const rowNumber = i + 2; // +2 porque Excel começa em 1 e tem header
       
       try {
-        // Validar campos obrigatórios
-        const requiredFields = ['Nome', 'Email'];
+        // Validar campos obrigatórios (apenas NOME é obrigatório)
+        const requiredFields = ['NOME'];
         const missingFields = requiredFields.filter(field => !row[field] || row[field].toString().trim() === '');
         
         if (missingFields.length > 0) {
@@ -178,16 +280,18 @@ async function importStudentsFromExcel(fileBuffer, options = {}) {
 
         // Preparar dados do aluno
         const studentData = {
-          name: row['Nome'].toString().trim(),
-          email: row['Email'].toString().trim().toLowerCase(),
-          phone: row['Telefone'] ? row['Telefone'].toString().trim() : null,
-          address: row['Endereço'] ? row['Endereço'].toString().trim() : null,
+          name: row['NOME'].toString().trim(),
+          enrollment: row['COD. GUIA'] ? row['COD. GUIA'].toString().trim() : null,
+          cpf: row['CPF'] ? row['CPF'].toString().trim() : null,
+          fatherName: row['PAI'] ? row['PAI'].toString().trim() : null,
+          motherName: row['MÃE'] ? row['MÃE'].toString().trim() : null,
+          responsibleName: row['RESPONSAVEL'] ? row['RESPONSAVEL'].toString().trim() : null,
           status: 'ACTIVE'
         };
 
         // Processar data de nascimento
-        if (row['Data de Nascimento']) {
-          const birthDateStr = row['Data de Nascimento'].toString().trim();
+        if (row['NASCIMENTO']) {
+          const birthDateStr = row['NASCIMENTO'].toString().trim();
           if (birthDateStr) {
             // Tentar diferentes formatos de data
             let birthDate = null;
@@ -226,19 +330,33 @@ async function importStudentsFromExcel(fileBuffer, options = {}) {
           studentData.status = statusValue;
         }
 
-        // Validar email
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(studentData.email)) {
-          throw new Error('Email inválido.');
+        // Gerar matrícula se não fornecida
+        if (!studentData.enrollment) {
+          const year = new Date().getFullYear();
+          const lastStudent = await prisma.student.findFirst({
+            where: {
+              enrollment: {
+                startsWith: year.toString()
+              }
+            },
+            orderBy: {
+              enrollment: 'desc'
+            }
+          });
+          
+          let nextNumber = 1;
+          if (lastStudent) {
+            const lastNumber = parseInt(lastStudent.enrollment.slice(-4));
+            nextNumber = lastNumber + 1;
+          }
+          
+          studentData.enrollment = `${year}${nextNumber.toString().padStart(4, '0')}`;
         }
 
-        // Verificar se aluno já existe
+        // Verificar se aluno já existe (por matrícula)
         const existingStudent = await prisma.student.findFirst({
           where: {
-            OR: [
-              { email: studentData.email },
-              { enrollment: row['Matrícula'] ? row['Matrícula'].toString().trim() : undefined }
-            ].filter(condition => condition.enrollment !== undefined)
+            enrollment: studentData.enrollment
           }
         });
 
@@ -253,34 +371,9 @@ async function importStudentsFromExcel(fileBuffer, options = {}) {
             results.updated++;
             results.success++;
           } else {
-            throw new Error(`Aluno já existe com email ${studentData.email} ou matrícula ${row['Matrícula'] || 'N/A'}`);
+            throw new Error(`Aluno já existe com matrícula ${studentData.enrollment}`);
           }
         } else {
-          // Gerar matrícula se não fornecida
-          if (!row['Matrícula']) {
-            const year = new Date().getFullYear();
-            const lastStudent = await prisma.student.findFirst({
-              where: {
-                enrollment: {
-                  startsWith: year.toString()
-                }
-              },
-              orderBy: {
-                enrollment: 'desc'
-              }
-            });
-            
-            let nextNumber = 1;
-            if (lastStudent) {
-              const lastNumber = parseInt(lastStudent.enrollment.slice(-4));
-              nextNumber = lastNumber + 1;
-            }
-            
-            studentData.enrollment = `${year}${nextNumber.toString().padStart(4, '0')}`;
-          } else {
-            studentData.enrollment = row['Matrícula'].toString().trim();
-          }
-
           // Criar novo aluno
           await prisma.student.create({
             data: studentData
@@ -319,22 +412,28 @@ function generateImportTemplate() {
     // Dados de exemplo
     const templateData = [
       {
-        'Matrícula': '20240001',
-        'Nome': 'João Silva',
-        'Email': 'joao.silva@email.com',
-        'Telefone': '(11) 99999-9999',
-        'Data de Nascimento': '15/03/1995',
-        'Endereço': 'Rua das Flores, 123 - Centro',
-        'Status': 'Ativo'
+        'COD. GUIA': '20240001',
+        'NOME': 'João Silva',
+        'NASCIMENTO': '15/03/1995',
+        'CPF': '123.456.789-00',
+        'PAI': 'José Silva',
+        'MÃE': 'Maria Silva',
+        'TURMA': '1º Ano A',
+        'TURNO': 'Manhã',
+        'ANO': '2024',
+        'RESPONSAVEL': 'José Silva'
       },
       {
-        'Matrícula': '20240002',
-        'Nome': 'Maria Santos',
-        'Email': 'maria.santos@email.com',
-        'Telefone': '(11) 88888-8888',
-        'Data de Nascimento': '22/07/1992',
-        'Endereço': 'Av. Principal, 456 - Jardim',
-        'Status': 'Ativo'
+        'COD. GUIA': '20240002',
+        'NOME': 'Maria Santos',
+        'NASCIMENTO': '22/07/1992',
+        'CPF': '987.654.321-00',
+        'PAI': 'Carlos Santos',
+        'MÃE': 'Ana Santos',
+        'TURMA': '2º Ano B',
+        'TURNO': 'Tarde',
+        'ANO': '2024',
+        'RESPONSAVEL': 'Ana Santos'
       }
     ];
 
@@ -346,13 +445,16 @@ function generateImportTemplate() {
     
     // Configurar largura das colunas
     const columnWidths = [
-      { wch: 15 }, // Matrícula
-      { wch: 30 }, // Nome
-      { wch: 30 }, // Email
-      { wch: 15 }, // Telefone
-      { wch: 18 }, // Data de Nascimento
-      { wch: 40 }, // Endereço
-      { wch: 12 }  // Status
+      { wch: 15 }, // COD. GUIA
+      { wch: 30 }, // NOME
+      { wch: 15 }, // NASCIMENTO
+      { wch: 15 }, // CPF
+      { wch: 25 }, // PAI
+      { wch: 25 }, // MÃE
+      { wch: 20 }, // TURMA
+      { wch: 12 }, // TURNO
+      { wch: 8 },  // ANO
+      { wch: 25 }  // RESPONSAVEL
     ];
     
     worksheet['!cols'] = columnWidths;
@@ -362,13 +464,16 @@ function generateImportTemplate() {
     
     // Criar worksheet com instruções
     const instructionsData = [
-      { 'Campo': 'Matrícula', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Se não informado, será gerado automaticamente' },
-      { 'Campo': 'Nome', 'Obrigatório': 'Sim', 'Formato': 'Texto', 'Observações': 'Nome completo do aluno' },
-      { 'Campo': 'Email', 'Obrigatório': 'Sim', 'Formato': 'Email válido', 'Observações': 'Deve ser único no sistema' },
-      { 'Campo': 'Telefone', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Formato livre' },
-      { 'Campo': 'Data de Nascimento', 'Obrigatório': 'Não', 'Formato': 'DD/MM/YYYY', 'Observações': 'Formato brasileiro' },
-      { 'Campo': 'Endereço', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Endereço completo' },
-      { 'Campo': 'Status', 'Obrigatório': 'Não', 'Formato': 'Ativo/Inativo/Formado/Desistente', 'Observações': 'Padrão: Ativo' }
+      { 'Campo': 'COD. GUIA', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Se não informado, será gerado automaticamente' },
+      { 'Campo': 'NOME', 'Obrigatório': 'Sim', 'Formato': 'Texto', 'Observações': 'Nome completo do aluno' },
+      { 'Campo': 'NASCIMENTO', 'Obrigatório': 'Não', 'Formato': 'DD/MM/YYYY', 'Observações': 'Data de nascimento no formato brasileiro' },
+      { 'Campo': 'CPF', 'Obrigatório': 'Não', 'Formato': 'XXX.XXX.XXX-XX', 'Observações': 'CPF do aluno (opcional)' },
+      { 'Campo': 'PAI', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Nome completo do pai' },
+      { 'Campo': 'MÃE', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Nome completo da mãe' },
+      { 'Campo': 'TURMA', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Nome da turma (será vinculada se existir)' },
+      { 'Campo': 'TURNO', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Manhã, Tarde ou Noite' },
+      { 'Campo': 'ANO', 'Obrigatório': 'Não', 'Formato': 'YYYY', 'Observações': 'Ano letivo' },
+      { 'Campo': 'RESPONSAVEL', 'Obrigatório': 'Não', 'Formato': 'Texto', 'Observações': 'Nome do responsável legal' }
     ];
     
     const instructionsWorksheet = XLSX.utils.json_to_sheet(instructionsData);
